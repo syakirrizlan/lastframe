@@ -16,10 +16,10 @@ class SettingsDialog(QDialog):
         db = service.db
 
         self.folder = QLabel(service.root or "Not chosen yet")
-        change = QPushButton("Change", clicked=lambda: (choose_folder(), self.folder.setText(service.root)))
+        self.change = QPushButton("Change", clicked=lambda: (choose_folder(), self.folder.setText(service.root or "Not chosen yet")))
         folder = QHBoxLayout()
         folder.addWidget(self.folder, 1)
-        folder.addWidget(change)
+        folder.addWidget(self.change)
 
         self.percent = QSpinBox(minimum=50, maximum=100, suffix=" %")
         self.percent.setValue(db.setting("finished_percent", FINISHED_PERCENT))

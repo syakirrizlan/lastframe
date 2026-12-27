@@ -99,7 +99,7 @@ class LibraryPage(QWidget):
         self.search = QLineEdit(placeholderText="Search", clearButtonEnabled=True)
         self.search.setFixedWidth(300)
         self.search.textChanged.connect(self._search_changed)
-        self.open_button = QPushButton("Open file", clicked=self.open_file.emit)
+        self.open_button = QPushButton("Open file", clicked=lambda: self.open_file.emit())
         self.settings_button = QPushButton("Settings", clicked=self.show_settings)
         self.notice = dim("")
         logo = QSvgWidget(os.path.join(ASSETS, "lastframe-logo-for-dark-background.svg"))

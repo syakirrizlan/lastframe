@@ -114,3 +114,48 @@ def test_file_changes_appear_without_a_restart(app, clip):
     os.remove(app.root / "Winter.Map.2023.mkv")
     assert until(lambda: "Winter Map (2023)" not in texts(app))
     assert "Night Signal" in texts(app)
+
+
+def test_open_file_button_plays_the_chosen_file(app, monkeypatch):
+    film = str(app.root / "Harbour.Lights.2024.1080p.mkv")
+    monkeypatch.setattr("lastframe.player.window.QFileDialog.getOpenFileName", lambda *a: (film, ""))
+    app.library.open_button.click()
+    assert until(lambda: app.recorder.path == film and app.recorder.ready)
+
+
+def test_settings_button_opens_the_settings(app, monkeypatch):
+    shown = []
+    monkeypatch.setattr("lastframe.ui.library.SettingsDialog.exec", lambda self: shown.append(self))
+    app.library.settings_button.click()
+    assert shown
+
+
+def test_no_button_fails_silently(app, monkeypatch, capfd):
+    """Errors in a click only go to stderr, which the packaged app does not have."""
+    from PySide6.QtWidgets import QPushButton
+    from lastframe.ui.settings import SettingsDialog
+    film = str(app.root / "Harbour.Lights.2024.1080p.mkv")
+    monkeypatch.setattr("lastframe.player.window.QFileDialog.getOpenFileName", lambda *a: ("", ""))
+    monkeypatch.setattr("lastframe.ui.library.QFileDialog.getExistingDirectory", lambda *a: "")
+    monkeypatch.setattr("lastframe.ui.library.SettingsDialog.exec", lambda self: None)
+    dialog = SettingsDialog(app.service, app.library.choose_folder, app)
+    capfd.readouterr()
+    dialog.change.click()
+    dialog.percent.setValue(90)
+    dialog.auto_next.click()
+    app.library.open_button.click()
+    app.library.settings_button.click()
+    app.open(film)
+    assert until(lambda: app.recorder.ready)
+    app.offer("Test", "Yes", lambda: None, "No", 5)
+    clicked = [b for b in app.controls.findChildren(QPushButton) if not b.menu()]
+    clicked.remove(app.library_button)    # last, because it leaves the player
+    for b in clicked + [app.full_button, app.mute_button]:    # these two back to how they were
+        b.click()
+        wait(150)
+    for menu in (app.audio_menu, app.subtitle_menu):
+        menu.aboutToShow.emit()
+    app.library_button.click()
+    wait(300)
+    assert len(clicked) >= 6
+    assert "Error" not in capfd.readouterr().err
