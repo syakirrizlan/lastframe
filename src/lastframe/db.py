@@ -24,6 +24,10 @@ CREATE TABLE IF NOT EXISTS sessions (
     position   REAL,                   -- NULL = playback never started
     crashed    INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS settings (
+    name  TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 
@@ -45,6 +49,17 @@ class Database:
 
     def close(self):
         self.con.close()
+
+    def setting(self, name, default):
+        """A saved setting, converted to the type of its default."""
+        row = self.con.execute("SELECT value FROM settings WHERE name = ?", (name,)).fetchone()
+        return default if row is None else type(default)(row["value"])
+
+    def set_setting(self, name, value):
+        self.con.execute(
+            "INSERT INTO settings VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value",
+            (name, str(value)),
+        )
 
     def video(self, path):
         """The row for a video, created if it is new."""

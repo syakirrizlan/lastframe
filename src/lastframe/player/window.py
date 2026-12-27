@@ -20,6 +20,7 @@ QPushButton:hover { background: #3A3A37; }
 QPushButton:disabled { color: #77756E; }
 QSlider::groove:horizontal { height: 4px; background: #44433F; }
 QSlider::sub-page:horizontal { background: #C8302A; }
+QSlider#volume::sub-page:horizontal { background: #B0AEA5; }
 QSlider::handle:horizontal { width: 12px; margin: -4px 0; border-radius: 6px; background: #E4E2D8; }
 """
 
@@ -29,7 +30,7 @@ def clock(seconds):
     return f"{s // 3600}:{s % 3600 // 60:02}:{s % 60:02}"
 
 
-class SeekBar(QSlider):
+class ClickSlider(QSlider):
     """A slider that jumps to where you click."""
 
     def __init__(self):
@@ -77,6 +78,10 @@ class PlayerWindow(QMainWindow):
 
         self.player = Player(int(self.video.winId()), **mpv_options)
         self.recorder = Recorder(db, self.player.snapshot)
+        self.db = db
+        self.volume_bar.valueChanged.connect(self._volume_changed)
+        self.volume_bar.setValue(db.setting("volume", 100))
+        self._volume_changed(self.volume_bar.value())
         self.length = None
         self.wanted = None    # where playback should land after opening
         self.player.landed.connect(self._landed)
@@ -95,6 +100,9 @@ class PlayerWindow(QMainWindow):
             ("Space", self.player.toggle_pause),
             ("Left", lambda: self.skip(-10)),
             ("Right", lambda: self.skip(10)),
+            ("Up", lambda: self.volume_bar.setValue(self.volume_bar.value() + 5)),
+            ("Down", lambda: self.volume_bar.setValue(self.volume_bar.value() - 5)),
+            ("M", self.toggle_mute),
             ("F", self.toggle_fullscreen),
             ("Esc", self.leave_fullscreen),
             ("Ctrl+O", self.choose_file),
@@ -109,10 +117,17 @@ class PlayerWindow(QMainWindow):
         self.play_button = QPushButton("Play", clicked=lambda: self.player.toggle_pause())
         self.restart_button = QPushButton("Start from beginning", clicked=self.start_from_beginning)
         self.full_button = QPushButton("Fullscreen", clicked=self.toggle_fullscreen)
-        self.seek_bar = SeekBar()
+        self.seek_bar = ClickSlider()
         self.seek_bar.setEnabled(False)
         self.seek_bar.sliderReleased.connect(lambda: self.seek(self.seek_bar.value() / 1000))
         self.seek_bar.sliderMoved.connect(self._show_time)
+        self.mute_button = QPushButton("Mute", clicked=self.toggle_mute)
+        self.volume_bar = ClickSlider()
+        self.volume_bar.setObjectName("volume")
+        self.volume_bar.setRange(0, 100)
+        self.volume_bar.setFixedWidth(110)
+        self.volume_label = QLabel()
+        self.volume_label.setFixedWidth(42)
         self.time_label = QLabel("0:00:00 / 0:00:00")
         self.status = QLabel("Open a video to start.")
         buttons = QHBoxLayout()
@@ -120,7 +135,9 @@ class PlayerWindow(QMainWindow):
             w.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             buttons.addWidget(w)
         buttons.addWidget(self.status, 1)
-        buttons.addWidget(self.time_label)
+        self.mute_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        for w in (self.mute_button, self.volume_bar, self.volume_label, self.time_label):
+            buttons.addWidget(w)
         box = QVBoxLayout(bar)
         box.setContentsMargins(14, 10, 14, 12)
         box.addWidget(self.seek_bar)
@@ -170,6 +187,20 @@ class PlayerWindow(QMainWindow):
     def start_from_beginning(self):
         self.seek(0)
         self.player.mpv.pause = False
+
+    # Volume
+
+    def _volume_changed(self, percent):
+        self.player.mpv.volume = percent
+        self._set_mute(False)
+
+    def toggle_mute(self):
+        self._set_mute(not self.player.mpv.mute)
+
+    def _set_mute(self, muted):
+        self.player.mpv.mute = muted
+        self.mute_button.setText("Unmute" if muted else "Mute")
+        self.volume_label.setText("Muted" if muted else f"{self.volume_bar.value()}%")
 
     # Player signals
 
@@ -262,6 +293,7 @@ class PlayerWindow(QMainWindow):
         self.mouse_watch.stop()
         try:
             self.recorder.close()
+            self.db.set_setting("volume", self.volume_bar.value())
         except sqlite3.Error as error:
             print(f"Position not saved: {error}")
 

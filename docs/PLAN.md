@@ -1,6 +1,6 @@
 # Lastframe plan
 
-Status: **Stage 1 built, waiting for the hand test.** All six recommended answers below were accepted on 2026-12-27.
+Status: **Stage 1 passed its hand test on 2026-12-28.** Next: choose the library design, then Stage 2. All six recommended answers below were accepted on 2026-12-27.
 Source: a private handover document. It wins unless a change below is approved.
 
 ## Target
