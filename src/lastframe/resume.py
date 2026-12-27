@@ -21,8 +21,9 @@ class Recorder:
     stored on another while they are being switched.
     """
 
-    def __init__(self, db, snapshot):
+    def __init__(self, db, snapshot, ended=lambda: None):
         self.db = db
+        self.ended = ended    # called after a session is saved and closed
         self.snapshot = snapshot
         self.path = None
         self.session = None
@@ -61,3 +62,4 @@ class Recorder:
         finally:
             self.path = self.session = None
             self.ready = False
+        self.ended()

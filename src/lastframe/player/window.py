@@ -56,6 +56,7 @@ class ClickSlider(QSlider):
 class PlayerWindow(QMainWindow):
     opened = Signal(str)     # a video started
     left = Signal()          # back to the library, position saved
+    session_ended = Signal()
 
     def __init__(self, db, icon=None, library=None, **mpv_options):
         super().__init__()
@@ -87,7 +88,7 @@ class PlayerWindow(QMainWindow):
         self.setCentralWidget(self.pages)
 
         self.player = Player(int(self.video.winId()), **mpv_options)
-        self.recorder = Recorder(db, self.player.snapshot)
+        self.recorder = Recorder(db, self.player.snapshot, self.session_ended.emit)
         self.db = db
         self.volume_bar.valueChanged.connect(self._volume_changed)
         self.volume_bar.setValue(db.setting("volume", 100))

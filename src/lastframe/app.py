@@ -31,6 +31,7 @@ def build_window(db, data_dir, vlc_file=vlc_import.INI, **mpv_options):
         service.rescan()
     window.opened.connect(opened)
     window.left.connect(left)
+    window.session_ended.connect(service.write_lines)
     window.service = service
     service.start()
     return window

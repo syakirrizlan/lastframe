@@ -40,6 +40,9 @@ VIDEO_COLUMNS = {
     "estimated": "INTEGER NOT NULL DEFAULT 0",     # the position is a guess from the VLC tracker
     "incomplete": "INTEGER",                       # NULL = not checked yet
 }
+SESSION_COLUMNS = {
+    "line_due": "INTEGER NOT NULL DEFAULT 0",      # still has to be written to watch-progress.txt
+}
 FINISHED_AT = 0.93
 
 
@@ -66,6 +69,10 @@ class Database:
             for name, kind in VIDEO_COLUMNS.items():
                 if name not in existing:
                     self.con.execute(f"ALTER TABLE videos ADD COLUMN {name} {kind}")
+            existing_sessions = {r["name"] for r in self.con.execute("PRAGMA table_info(sessions)")}
+            for name, kind in SESSION_COLUMNS.items():
+                if name not in existing_sessions:
+                    self.con.execute(f"ALTER TABLE sessions ADD COLUMN {name} {kind}")
             for r in self.con.execute("SELECT id, path_key FROM videos WHERE name_key IS NULL").fetchall():
                 self.update(r["id"], name_key=os.path.basename(r["path_key"]))
             if "finished" not in existing:
@@ -145,7 +152,8 @@ class Database:
 
     def start_session(self, video_id):
         return self.con.execute(
-            "INSERT INTO sessions (video_id, started_at) VALUES (?, ?)", (video_id, now())
+            "INSERT INTO sessions (video_id, started_at, line_due) VALUES (?, ?, ?)",
+            (video_id, now(), self.setting("text_files", 0)),
         ).lastrowid
 
     def save(self, session_id, position, duration):
@@ -160,6 +168,19 @@ class Database:
 
     def end_session(self, session_id):
         self.con.execute("UPDATE sessions SET ended_at = ? WHERE id = ?", (now(), session_id))
+
+    def lines_due(self):
+        """Ended sessions whose line is not in watch-progress.txt yet, oldest first."""
+        return self.con.execute(
+            "SELECT s.id, s.position, s.updated_at, v.path, v.duration FROM sessions s JOIN videos v ON v.id = s.video_id "
+            "WHERE s.line_due = 1 AND s.ended_at IS NOT NULL AND s.position IS NOT NULL ORDER BY s.updated_at"
+        ).fetchall()
+
+    def line_written(self, session_id):
+        self.con.execute("UPDATE sessions SET line_due = 0 WHERE id = ?", (session_id,))
+
+    def line_lost(self, session_id):
+        self.con.execute("UPDATE sessions SET line_due = 1 WHERE id = ?", (session_id,))
 
     def recover(self):
         """Close sessions left open by a crash. Call only when no other copy is running."""

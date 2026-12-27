@@ -1,6 +1,6 @@
 # Lastframe plan
 
-Status: **Stage 2 built (option A, the list), waiting for the hand test.** Stage 1 passed on 2026-12-28. All six recommended answers below were accepted on 2026-12-27.
+Status: **Stage 3 built, waiting for the hand test.** Writing is off until it is switched on in the app. Stages 1 and 2 passed on 2026-12-28. All six recommended answers below were accepted on 2026-12-27.
 Source: a private handover document. It wins unless a change below is approved.
 
 ## Target
@@ -96,6 +96,13 @@ Stop after each stage with a short hand-test checklist. Commit locally after eac
 - Finished is set at 93% and never removes the time. Watching past the first minute of a finished video clears it.
 - Unfinished downloads are found by reading 12 small samples per file. Small gaps can be missed.
 - In tests, `QTest.qWait` holds the Python lock, so background threads stop. Use a `QEventLoop`.
+
+## Learned in Stage 3
+
+- `watch-list.txt` is byte for byte the same as the tracker writes, tested against the real script. That test needs a private copy of it and is skipped without one.
+- A session line stays queued in the database until it is in the file, so locks, an unplugged drive or a crash only delay it.
+- Lines are checked again 3 seconds after writing, in case the tracker wrote at the same moment.
+- Test windows that run in parallel take focus from each other, so shortcut keys may not arrive.
 
 ## Open conflict: the last 30 seconds
 

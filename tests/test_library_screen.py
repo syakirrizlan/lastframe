@@ -80,7 +80,7 @@ def test_play_stop_and_continue(app):
     assert until(lambda: app.recorder.ready)
     app.seek(60)
     wait(700)
-    QTest.keyClick(app, Qt.Key.Key_Escape)
+    app.back()    # not the Esc key: windows of parallel test runs take focus from each other
     assert app.pages.currentWidget() is app.library
     assert "Continue watching" in texts(app)
     row = app.db.video(str(app.root / "Harbour.Lights.2024.1080p.mkv"))

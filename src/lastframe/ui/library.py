@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
-    QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QProgressBar, QPushButton, QScrollArea,
+    QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea,
     QSizePolicy, QVBoxLayout, QWidget,
 )
 
@@ -100,6 +100,9 @@ class LibraryPage(QWidget):
         self.search.setFixedWidth(300)
         self.search.textChanged.connect(self._search_changed)
         self.folder_button = QPushButton("Folder", clicked=self.choose_folder)
+        self.files_button = QPushButton(clicked=self.toggle_text_files)
+        self.files_button.setToolTip("Write watch-progress.txt and watch-list.txt, like the VLC tracker")
+        self._show_text_files()
         self.notice = dim("")
         logo = QSvgWidget(os.path.join(ASSETS, "lastframe-logo-for-dark-background.svg"))
         logo.setFixedSize(190, 30)
@@ -109,6 +112,7 @@ class LibraryPage(QWidget):
         top.addSpacing(20)
         top.addWidget(self.notice, 1)
         top.addWidget(self.search)
+        top.addWidget(self.files_button)
         top.addWidget(self.folder_button)
         self.scroll = QScrollArea(widgetResizable=True)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -121,7 +125,25 @@ class LibraryPage(QWidget):
         self.redraw = QTimer(self, singleShot=True, interval=100, timeout=self.refresh)
         service.changed.connect(lambda: self.redraw.isActive() or self.redraw.start())
         service.unavailable.connect(lambda root: self.notice.setText(f"{root} is not available"))
+        service.text_files_failed.connect(self.notice.setText)
         self.refresh()
+
+    def _show_text_files(self):
+        self.files_button.setText("Tracker files: on" if self.service.text_files else "Tracker files: off")
+
+    def toggle_text_files(self):
+        if self.service.text_files:
+            self.service.set_text_files(False)
+        elif self.confirm(
+                "Let Lastframe write in your movie folder?\n\n"
+                "After each video it adds one line to watch-progress.txt next to that video, and updates "
+                "watch-list.txt. Your existing lines are kept. Videos and subtitles are never changed."):
+            self.service.set_text_files(True)
+        self._show_text_files()
+
+    def confirm(self, question):
+        yes, no = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+        return QMessageBox.question(self, "Lastframe", question, yes | no, no) == yes
 
     def choose_folder(self):
         folder = QFileDialog.getExistingDirectory(self, "Choose your movie folder", self.service.root)
@@ -134,6 +156,8 @@ class LibraryPage(QWidget):
         self.scroll.verticalScrollBar().setValue(0)
 
     def refresh(self):
+        if self.service.stopping.is_set():
+            return
         at = self.scroll.verticalScrollBar().value()
         view = self.service.view()
         words = self.search.text().casefold().split()
@@ -143,7 +167,8 @@ class LibraryPage(QWidget):
         self.list.setSpacing(0)
         found = self._fill(view, words)
         if found:
-            self.notice.setText("")
+            if self.notice.text() == "Scanning..." or self.notice.text().endswith("is not available"):
+                self.notice.setText("")
         elif not self.service.root:
             self._message("Choose the folder that holds your movies and series.")
             self.list.addWidget(QPushButton("Choose folder", clicked=self.choose_folder), 0, Qt.AlignmentFlag.AlignLeft)

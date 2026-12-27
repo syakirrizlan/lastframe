@@ -13,10 +13,13 @@ from PySide6.QtGui import QImage
 from lastframe import paths, vlc_import
 from lastframe.library import index
 from lastframe.library.scan import looks_incomplete, scan
+from lastframe.db import FINISHED_AT
 from lastframe.player.mpv_player import mpv
+from lastframe.textfiles import writer
 
 SCAN, STILL, CHECK = range(3)       # also the order of importance
 SETTLE_MS = 1500                    # wait for a burst of file changes to end
+VERIFY_MS = 3000                    # the tracker may have overwritten our line at the same moment
 RESCAN_MS = 10 * 60 * 1000          # in case Windows misses a change
 STILL_WIDTH = 320
 
@@ -56,9 +59,14 @@ def grab_still(path, seconds, target):
         player.terminate()
 
 
+def _inside(path, root):
+    return os.path.normcase(path).startswith(os.path.normcase(root).rstrip("\\") + "\\")
+
+
 class Service(QObject):
     changed = Signal()               # the library on screen should be rebuilt
     unavailable = Signal(str)
+    text_files_failed = Signal(str)
     _scanned = Signal(str, object)
     _still_made = Signal(int, object)
     _checked = Signal(int, float, bool)
@@ -75,6 +83,7 @@ class Service(QObject):
         self.jobs = queue.PriorityQueue()
         self.order = itertools.count()
         self.asked = set()
+        self.recent_lines = []       # (session, folder, line) written a moment ago
         self.stopping = threading.Event()
         for signal, slot in ((self._scanned, self._use_scan), (self._still_made, self._use_still),
                              (self._checked, self._use_check)):
@@ -86,6 +95,66 @@ class Service(QObject):
         self.regular = QTimer(self, interval=RESCAN_MS, timeout=self.rescan)
         self.worker = threading.Thread(target=self._work, daemon=True)
         self.watcher = threading.Thread(target=self._watch, daemon=True)
+
+    # The tracker's text files
+
+    @property
+    def text_files(self):
+        return bool(self.db.setting("text_files", 0))
+
+    def set_text_files(self, on):
+        self.db.set_setting("text_files", int(on))
+        if on:
+            self.write_lines()
+
+    def write_lines(self):
+        """Write the line of every ended session that has none yet. A failure is retried at the next scan."""
+        if not self.text_files or not self.root:
+            return
+        wrote = False
+        for s in self.db.lines_due():
+            if not _inside(s["path"], self.root):
+                self.db.line_written(s["id"])    # the tracker only covers the library folder
+                continue
+            if not os.path.exists(paths.extended(s["path"])):
+                continue    # drive unplugged, or moved and not scanned yet
+            finished = bool(s["duration"]) and s["position"] >= FINISHED_AT * s["duration"]
+            line = writer.session_line(s["updated_at"], writer.status(s["position"], s["duration"], finished), s["path"])
+            folder = os.path.dirname(s["path"])
+            try:
+                writer.add_line(folder, line)
+            except OSError as error:
+                self.text_files_failed.emit(f"Could not write {writer.FILE_NAME}, will retry: {error.strerror or error}")
+                continue
+            self.db.line_written(s["id"])
+            self.recent_lines.append((s["id"], folder, line))
+            wrote = True
+        if wrote or self.db.setting("list_due", 0):
+            self.db.set_setting("list_due", 1)
+            try:
+                writer.rebuild_list(self.root)
+                self.db.set_setting("list_due", 0)
+            except OSError as error:
+                self.text_files_failed.emit(f"Could not write {writer.LIST_NAME}, will retry: {error.strerror or error}")
+        if wrote and not self.stopping.is_set():
+            QTimer.singleShot(VERIFY_MS, self._verify_lines)
+
+    def _verify_lines(self):
+        """Put lines that disappeared back in the queue, so they get the same retries as new ones."""
+        if self.stopping.is_set():
+            return
+        lines, self.recent_lines = self.recent_lines, []
+        lost = False
+        for session, folder, line in lines:
+            try:
+                if writer.has_line(folder, line):
+                    continue
+            except OSError:
+                pass    # locked right now; adding a line that is already there does nothing
+            self.db.line_lost(session)
+            lost = True
+        if lost:
+            self.write_lines()
 
     def start(self):
         self.worker.start()
@@ -190,6 +259,7 @@ class Service(QObject):
                 index.import_vlc(self.db, entries, modified)
             self.db.set_setting("vlc_imported", 1)
         index.apply_progress(self.db, result.progress, self.playing)
+        self.write_lines()    # after a crash, or when an earlier try failed
         for r in self.db.videos():
             check = ("check", r["id"], r["mtime"])
             if r["present"] and r["incomplete"] is None and check not in self.asked:
