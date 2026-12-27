@@ -1,0 +1,11 @@
+# Personal notes: never commit
+private/
+
+.venv/
+vendor/mpv/*
+!vendor/mpv/SOURCE.md
+__pycache__/
+*.pyc
+.pytest_cache/
+build/
+dist/
