@@ -43,7 +43,9 @@ VIDEO_COLUMNS = {
 SESSION_COLUMNS = {
     "line_due": "INTEGER NOT NULL DEFAULT 0",      # still has to be written to watch-progress.txt
 }
-FINISHED_AT = 0.93
+FINISHED_PERCENT = 93      # the default; it is a setting
+# Looking at the start of a finished video changes nothing. Watching on past this does.
+REWATCH_AFTER = 60
 
 
 def now():
@@ -76,7 +78,7 @@ class Database:
             for r in self.con.execute("SELECT id, path_key FROM videos WHERE name_key IS NULL").fetchall():
                 self.update(r["id"], name_key=os.path.basename(r["path_key"]))
             if "finished" not in existing:
-                self.con.execute("UPDATE videos SET finished = 1 WHERE position >= duration * ?", (FINISHED_AT,))
+                self.con.execute("UPDATE videos SET finished = 1 WHERE position >= duration * ?", (self.finished_at,))
             self.con.execute("CREATE INDEX IF NOT EXISTS same_file ON videos (name_key, size)")
 
     def close(self):
@@ -92,6 +94,10 @@ class Database:
             "INSERT INTO settings VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value",
             (name, str(value)),
         )
+
+    @property
+    def finished_at(self):
+        return self.setting("finished_percent", FINISHED_PERCENT) / 100
 
     def video(self, path):
         """The row for a video, created if it is new."""
@@ -133,14 +139,16 @@ class Database:
 
     def set_position(self, video_id, position, duration, when, estimated=False):
         """Store a position on a video and its identical copies, and label it finished if it is."""
+        row = self.con.execute("SELECT finished, position FROM videos WHERE id = ?", (video_id,)).fetchone()
+        if row["finished"] and row["position"] is not None and position < REWATCH_AFTER:
+            return
         self._update_copies(
             video_id,
             "position = ?1, duration = COALESCE(?2, duration), updated_at = ?3, estimated = ?4, "
             "finished = CASE WHEN ?1 >= COALESCE(?2, duration) * ?5 THEN 1 "
-            # A quick look at the start of a finished video does not make it unfinished
-            "WHEN ?1 < 60 THEN finished "
+            "WHEN ?1 < ?6 THEN finished "
             "ELSE finished AND COALESCE(?2, duration) IS NULL END",
-            (position, duration, when, int(estimated), FINISHED_AT))
+            (position, duration, when, int(estimated), self.finished_at, REWATCH_AFTER))
 
     def mark_finished(self, video_id, when=None):
         self._update_copies(video_id, "finished = 1, updated_at = COALESCE(?, updated_at)", (when,))
@@ -148,7 +156,10 @@ class Database:
     def set_duration(self, video_id, duration):
         self._update_copies(
             video_id, "duration = ?1, finished = MAX(finished, COALESCE(position >= ?1 * ?2, 0))",
-            (duration, FINISHED_AT))
+            (duration, self.finished_at))
+
+    def mark_unfinished(self, video_id):
+        self._update_copies(video_id, "finished = 0", ())
 
     def start_session(self, video_id):
         return self.con.execute(

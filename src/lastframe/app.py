@@ -21,6 +21,12 @@ def build_window(db, data_dir, vlc_file=vlc_import.INI, **mpv_options):
     window = PlayerWindow(db, icon=os.path.join(ASSETS, "lastframe.ico"), library=page, **mpv_options)
     page.play.connect(window.open)
     page.root_chosen.connect(service.set_root)
+    page.open_file.connect(window.choose_file)
+
+    def next_episode(path):
+        item = service.next_episode(path)
+        return item and (item.row["path"], f"{item.title.code}  {item.title.episode_title}".rstrip())
+    window.next_episode = next_episode
 
     def opened(path):
         service.playing = path

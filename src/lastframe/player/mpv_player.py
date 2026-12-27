@@ -22,6 +22,7 @@ class Player(QObject):
     paused = Signal(bool)
     position = Signal(object)    # seconds or None
     duration = Signal(object)
+    ended = Signal()             # played to the end
 
     def __init__(self, window_id, **options):
         super().__init__()
@@ -36,6 +37,7 @@ class Player(QObject):
         self.mpv.observe_property("pause", lambda _, v: self.paused.emit(bool(v)))
         self.mpv.observe_property("time-pos", lambda _, v: self.position.emit(v))
         self.mpv.observe_property("duration", lambda _, v: self.duration.emit(v))
+        self.mpv.observe_property("eof-reached", lambda _, v: v and self.ended.emit())
         self.mpv.register_event_callback(self._event)
 
     def _event(self, event):
@@ -46,7 +48,8 @@ class Player(QObject):
             self.failed.emit(mpv.ErrorCode.human_readable(event.data.error))
 
     def open(self, path, start):
-        self.mpv.loadfile(paths.normal(path), start=f"{start:.3f}")
+        # Track choices are per file; without this the last one would carry over by number
+        self.mpv.loadfile(paths.normal(path), start=f"{start:.3f}", aid="auto", sid="auto")
         self.mpv.pause = False
 
     def stop(self):
@@ -54,6 +57,25 @@ class Player(QObject):
 
     def snapshot(self):
         return self.mpv.path, self.mpv.time_pos, self.mpv.duration
+
+    def tracks(self, kind):
+        """kind is "audio" or "sub"."""
+        return [t for t in self.mpv.track_list or [] if t["type"] == kind]
+
+    def select(self, kind, track_id):
+        setattr(self.mpv, "aid" if kind == "audio" else "sid", "no" if track_id is None else track_id)
+
+    def load_subtitle(self, file):
+        """Load and show a subtitle file. Returns False if mpv cannot read it."""
+        try:
+            self.mpv.command("sub-add", paths.normal(file), "select")
+            return True
+        except SystemError:
+            return False
+
+    @property
+    def at_end(self):
+        return bool(self.mpv.eof_reached)
 
     def let_clicks_through(self):
         """Disable mpv's own child window so mouse and keyboard stay with Qt."""

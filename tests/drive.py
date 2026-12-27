@@ -35,7 +35,7 @@ def stop():
     m = w.player.mpv
     out.update(end=m.time_pos, hwdec=m.hwdec_current, vo=m.current_vo, codec=m.video_format,
                size=[m.width, m.height], fps=m.container_fps, dropped=m.frame_drop_count,
-               decoder_dropped=m.decoder_frame_drop_count, status=w.status.text(), button=w.play_button.text())
+               decoder_dropped=m.decoder_frame_drop_count, status=w.status.text(), button=w.play_button.text(), stopped_at=w.recorder.stopped_at)
     w.close()
 
 

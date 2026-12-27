@@ -8,6 +8,7 @@ import pytest
 
 from lastframe.db import Database
 from lastframe.textfiles import progress, writer
+from lastframe.ui.settings import SettingsDialog
 from test_library_screen import app, click, clip, until, wait  # noqa: F401  (fixtures)
 from test_writer import needs_tracker, run_tracker
 
@@ -31,12 +32,13 @@ def test_nothing_is_written_until_it_is_switched_on(app):
     watch(app, "Harbour Lights", 60)
     wait(300)
     assert not [f for _, _, names in os.walk(app.root) for f in names if f.endswith((".txt", "-tmp"))]
-    app.library.confirm = lambda _: False
-    app.library.files_button.click()
-    assert not app.service.text_files
-    app.library.confirm = lambda _: True
-    app.library.files_button.click()
-    assert app.library.files_button.text() == "Tracker files: on"
+    dialog = SettingsDialog(app.service, lambda: None, app)
+    dialog.confirm = lambda _: False
+    dialog.text_files.click()
+    assert not app.service.text_files and not dialog.text_files.isChecked()
+    dialog.confirm = lambda _: True
+    dialog.text_files.click()
+    assert app.service.text_files and dialog.text_files.isChecked()
     assert lines(app.root) == []    # earlier viewing is not added afterwards
 
 

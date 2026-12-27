@@ -5,9 +5,12 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
-    QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea,
+    QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QProgressBar, QPushButton, QScrollArea,
     QSizePolicy, QVBoxLayout, QWidget,
 )
+
+from lastframe.timecode import clock
+from lastframe.ui.settings import SettingsDialog
 
 ASSETS = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "assets"))
 CONTINUE_LIMIT = 5
@@ -29,11 +32,6 @@ QScrollBar:vertical { background: #181818; width: 12px; }
 QScrollBar::handle:vertical { background: #44433F; border-radius: 4px; min-height: 40px; margin: 2px; }
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page { background: none; height: 0; }
 """
-
-
-def clock(seconds):
-    s = int(seconds or 0)
-    return f"{s // 3600}:{s % 3600 // 60:02}:{s % 60:02}"
 
 
 def dim(text):
@@ -89,6 +87,7 @@ def line(name, middle, right, indent=0):
 class LibraryPage(QWidget):
     play = Signal(str)
     root_chosen = Signal(str)
+    open_file = Signal()
 
     def __init__(self, service):
         super().__init__()
@@ -99,10 +98,8 @@ class LibraryPage(QWidget):
         self.search = QLineEdit(placeholderText="Search", clearButtonEnabled=True)
         self.search.setFixedWidth(300)
         self.search.textChanged.connect(self._search_changed)
-        self.folder_button = QPushButton("Folder", clicked=self.choose_folder)
-        self.files_button = QPushButton(clicked=self.toggle_text_files)
-        self.files_button.setToolTip("Write watch-progress.txt and watch-list.txt, like the VLC tracker")
-        self._show_text_files()
+        self.open_button = QPushButton("Open file", clicked=self.open_file.emit)
+        self.settings_button = QPushButton("Settings", clicked=self.show_settings)
         self.notice = dim("")
         logo = QSvgWidget(os.path.join(ASSETS, "lastframe-logo-for-dark-background.svg"))
         logo.setFixedSize(190, 30)
@@ -112,8 +109,8 @@ class LibraryPage(QWidget):
         top.addSpacing(20)
         top.addWidget(self.notice, 1)
         top.addWidget(self.search)
-        top.addWidget(self.files_button)
-        top.addWidget(self.folder_button)
+        top.addWidget(self.open_button)
+        top.addWidget(self.settings_button)
         self.scroll = QScrollArea(widgetResizable=True)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         box = QVBoxLayout(self)
@@ -128,22 +125,8 @@ class LibraryPage(QWidget):
         service.text_files_failed.connect(self.notice.setText)
         self.refresh()
 
-    def _show_text_files(self):
-        self.files_button.setText("Tracker files: on" if self.service.text_files else "Tracker files: off")
-
-    def toggle_text_files(self):
-        if self.service.text_files:
-            self.service.set_text_files(False)
-        elif self.confirm(
-                "Let Lastframe write in your movie folder?\n\n"
-                "After each video it adds one line to watch-progress.txt next to that video, and updates "
-                "watch-list.txt. Your existing lines are kept. Videos and subtitles are never changed."):
-            self.service.set_text_files(True)
-        self._show_text_files()
-
-    def confirm(self, question):
-        yes, no = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
-        return QMessageBox.question(self, "Lastframe", question, yes | no, no) == yes
+    def show_settings(self):
+        SettingsDialog(self.service, self.choose_folder, self).exec()
 
     def choose_folder(self):
         folder = QFileDialog.getExistingDirectory(self, "Choose your movie folder", self.service.root)
@@ -237,6 +220,7 @@ class LibraryPage(QWidget):
         row = line(name, middle, item.state, indent)
         row.setToolTip(item.row["path"])
         row.clicked.connect(lambda: self.play.emit(item.row["path"]))
+        self._add_menu(row, item)
         self.list.addWidget(row)
 
     def _series(self, s, episodes, is_open):
@@ -285,7 +269,27 @@ class LibraryPage(QWidget):
         grid.setColumnStretch(2, 3)
         card.setAccessibleName(f"Continue {t.label} {t.code} at {position}")
         card.clicked.connect(lambda: self.play.emit(r["path"]))
+        self._add_menu(card, item)
         return card
+
+    def _add_menu(self, widget, item):
+        widget.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        widget.customContextMenuRequested.connect(lambda at: self.menu(item).exec(widget.mapToGlobal(at)))
+
+    def menu(self, item):
+        finished = bool(item.row["finished"])
+        menu = QMenu(self)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        menu.addAction("Play", lambda: self.play.emit(item.row["path"]))
+        menu.addAction("Mark as not finished" if finished else "Mark as finished",
+                       lambda: self.mark(item, not finished))
+        return menu
+
+    def mark(self, item, finished):
+        """By hand. The stored time stays either way."""
+        db = self.service.db
+        (db.mark_finished if finished else db.mark_unfinished)(item.row["id"])
+        self.refresh()
 
     def _toggle(self, name):
         self.open_series ^= {name}

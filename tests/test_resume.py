@@ -45,7 +45,11 @@ def test_any_position_is_saved_and_resumed(db, video, pos):
     rec = Recorder(db, player.snapshot)
     assert play(rec, player, p, pos) == 0
     rec.close()
-    assert rec.open(p) == pos
+    start = rec.open(p)
+    if pos / 7200 >= 0.93:    # finished: starts over, and offers the exact old place
+        assert (start, rec.stopped_at) == (0, pos)
+    else:
+        assert (start, rec.stopped_at) == (pos, 0)
 
 
 def test_short_video_is_remembered(db, video):

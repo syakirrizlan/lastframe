@@ -13,7 +13,6 @@ from PySide6.QtGui import QImage
 from lastframe import paths, vlc_import
 from lastframe.library import index
 from lastframe.library.scan import looks_incomplete, scan
-from lastframe.db import FINISHED_AT
 from lastframe.player.mpv_player import mpv
 from lastframe.textfiles import writer
 
@@ -118,7 +117,7 @@ class Service(QObject):
                 continue
             if not os.path.exists(paths.extended(s["path"])):
                 continue    # drive unplugged, or moved and not scanned yet
-            finished = bool(s["duration"]) and s["position"] >= FINISHED_AT * s["duration"]
+            finished = bool(s["duration"]) and s["position"] >= self.db.finished_at * s["duration"]
             line = writer.session_line(s["updated_at"], writer.status(s["position"], s["duration"], finished), s["path"])
             folder = os.path.dirname(s["path"])
             try:
@@ -182,6 +181,14 @@ class Service(QObject):
 
     def view(self):
         return index.build(self.db.videos(), self.root) if self.root else index.Library([], [], [], [])
+
+    def next_episode(self, path):
+        """The Item after this episode in its series, or None."""
+        for s in self.view().series:
+            for i, e in enumerate(s.episodes[:-1]):
+                if any(paths.same(c["path"], path) for c in e.copies):
+                    return s.episodes[i + 1]
+        return None
 
     # What the screen asks for
 

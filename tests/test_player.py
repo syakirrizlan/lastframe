@@ -37,7 +37,10 @@ def test_close_and_reopen_resumes_within_a_second(tmp_path, clip, stop_at):
     first = drive(tmp_path, clip, stop_at, 1.5)
     assert abs(first["end"] - stop_at) < 3
     again = drive(tmp_path, clip)
-    assert abs(again["first"] - first["end"]) < 1
+    if stop_at / LENGTH >= 0.93:    # finished: starts over, and offers the old place
+        assert again["first"] < 1 and abs(again["stopped_at"] - first["end"]) < 1
+    else:
+        assert abs(again["first"] - first["end"]) < 1
     assert again["button"] == "Pause"
     assert "damaged" not in again["status"]
 

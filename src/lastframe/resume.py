@@ -28,6 +28,7 @@ class Recorder:
         self.path = None
         self.session = None
         self.ready = False
+        self.stopped_at = 0.0    # for a finished video, which starts over: where it was stopped
 
     def open(self, path):
         """Finish the current video and begin another. Returns the start position."""
@@ -35,7 +36,9 @@ class Recorder:
         video = self.db.video(path)
         self.session = self.db.start_session(video["id"])
         self.path = video["path"]
-        return start_position(video["position"], video["duration"])
+        start = start_position(video["position"], video["duration"])
+        self.stopped_at = start if video["finished"] else 0.0
+        return 0.0 if video["finished"] else start
 
     def playback_ready(self):
         """The player has landed on its start position. Earlier times are not real."""

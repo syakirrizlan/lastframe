@@ -1,6 +1,6 @@
 # Lastframe plan
 
-Status: **Stage 3 built, waiting for the hand test.** Writing is off until it is switched on in the app. Stages 1 and 2 passed on 2026-12-28. All six recommended answers below were accepted on 2026-12-27.
+Status: **Stage 4 built, waiting for the hand test.** Stages 1, 2 and 3 passed on 2026-12-28. All six recommended answers below were accepted on 2026-12-27.
 Source: a private handover document. It wins unless a change below is approved.
 
 ## Target
@@ -104,9 +104,12 @@ Stop after each stage with a short hand-test checklist. Commit locally after eac
 - Lines are checked again 3 seconds after writing, in case the tracker wrote at the same moment.
 - Test windows that run in parallel take focus from each other, so shortcut keys may not arrive.
 
-## Open conflict: the last 30 seconds
+## Learned in Stage 4
 
-The handover wants a stop 30 seconds before the end to resume there, but also wants a finished video (93% or later) to start from the beginning. Stage 1 has no finished state, so it always resumes. Decide before Stage 4.
+- A finished video starts from the beginning and offers "Resume at ..." for 30 seconds. This settles the conflict between "resume 30 seconds before the end" and "finished videos start over". Looking at the first minute does not lose the old time.
+- Track choices are stored per series (by language and title, not number) and per movie.
+- mpv pauses by itself at the end of a file, so seeking back from there has to unpause.
+- Marking a video by hand changes only Lastframe's database, not the tracker's text files.
 
 ## Questions (all accepted as recommended)
 
