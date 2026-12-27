@@ -4,10 +4,10 @@ import ctypes
 import os
 import sys
 
-from PySide6.QtCore import QLockFile
+from PySide6.QtCore import QLockFile, Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from lastframe import paths, vlc_import
+from lastframe import instance, openwith, paths, vlc_import
 from lastframe.db import Database
 from lastframe.library.service import Service
 from lastframe.player.window import PlayerWindow
@@ -49,13 +49,19 @@ def main():
     parser.add_argument("--data", default=paths.data_dir(), help="folder for the database")
     args = parser.parse_args()
 
-    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Lastframe")
+    video = args.video and paths.normal(args.video)
+    if openwith.available:
+        openwith.follow_move()
+    else:    # otherwise the taskbar shows Python
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Lastframe")
     app = QApplication(sys.argv[:1])
     os.makedirs(args.data, exist_ok=True)
     lock = QLockFile(os.path.join(args.data, "lastframe.lock"))
     lock.setStaleLockTime(0)    # only a dead process makes the lock stale
     if not lock.tryLock(100):
-        QMessageBox.information(None, "Lastframe", "Lastframe is already open.")
+        if instance.send(args.data, video):
+            return 0
+        QMessageBox.information(None, "Lastframe", "Lastframe is already open, but it does not answer.")
         return 1
     db = Database(os.path.join(args.data, "lastframe.db"))
     db.recover()
@@ -63,9 +69,19 @@ def main():
     # Windows is shutting down or signing out
     app.commitDataRequest.connect(lambda _: window.save())
     window.show()
-    if args.video:
-        window.open(paths.normal(args.video))
+
+    def asked(path):
+        window.setWindowState(window.windowState() & ~Qt.WindowState.WindowMinimized)
+        window.raise_()
+        window.activateWindow()
+        if path:
+            window.open(path)
+    listener = instance.Listener(args.data)
+    listener.asked.connect(asked)
+    if video:
+        window.open(video)
     code = app.exec()
+    listener.close()
     window.service.stop()
     db.close()
     return code

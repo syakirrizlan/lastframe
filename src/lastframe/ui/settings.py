@@ -2,6 +2,7 @@ from PySide6.QtWidgets import (
     QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSpinBox,
 )
 
+from lastframe import openwith
 from lastframe.db import FINISHED_PERCENT
 
 
@@ -33,6 +34,11 @@ class SettingsDialog(QDialog):
         self.text_files.setChecked(service.text_files)
         self.text_files.clicked.connect(self._text_files_clicked)
 
+        self.open_with = QCheckBox('Show Lastframe in "Open with" for .mkv and .mp4')
+        self.open_with.setToolTip("Your default player does not change.")
+        self.open_with.setChecked(openwith.is_on())
+        self.open_with.clicked.connect(lambda on: openwith.turn_on() if on else openwith.turn_off())
+
         form = QFormLayout(self)
         form.setContentsMargins(20, 20, 20, 16)
         form.setVerticalSpacing(14)
@@ -40,6 +46,8 @@ class SettingsDialog(QDialog):
         form.addRow("Finished at", self.percent)
         form.addRow("Episodes", self.auto_next)
         form.addRow("Tracker files", self.text_files)
+        if openwith.available:
+            form.addRow("Windows", self.open_with)
         form.addRow(QDialogButtonBox(QDialogButtonBox.StandardButton.Close, rejected=self.reject))
         self.setMinimumWidth(480)
 

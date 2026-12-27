@@ -1,6 +1,6 @@
 # Lastframe plan
 
-Status: **Stage 4 built, waiting for the hand test.** Stages 1, 2 and 3 passed on 2026-12-28. All six recommended answers below were accepted on 2026-12-27.
+Status: **Stage 5 built, waiting for the hand test.** Stages 1 to 4 passed on 2026-12-28. All six recommended answers below were accepted on 2026-12-27.
 Source: a private handover document. It wins unless a change below is approved.
 
 ## Target
@@ -110,6 +110,12 @@ Stop after each stage with a short hand-test checklist. Commit locally after eac
 - Track choices are stored per series (by language and title, not number) and per movie.
 - mpv pauses by itself at the end of a file, so seeking back from there has to unpause.
 - Marking a video by hand changes only Lastframe's database, not the tracker's text files.
+
+## Learned in Stage 5
+
+- The package is a folder of about 230 MB, half of it libmpv. It needs no Python on the PC.
+- "Open with" starts a second Lastframe, which hands the video to the open one and exits.
+- The "Open with" entry is per user, off by default and only adds to the list. It never touches the default player.
 
 ## Questions (all accepted as recommended)
 

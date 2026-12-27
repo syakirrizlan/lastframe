@@ -1,5 +1,6 @@
 """File paths, including ones longer than Windows' normal 260-character limit."""
 import os
+import sys
 
 
 def normal(path):
@@ -28,5 +29,11 @@ def data_dir():
     return os.path.join(os.environ["LOCALAPPDATA"], "Lastframe")
 
 
+def resource(*parts):
+    """A file that comes with the app: from the package, or from the source folder."""
+    source = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    return os.path.join(getattr(sys, "_MEIPASS", source), *parts)
+
+
 def mpv_dir():
-    return os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "vendor", "mpv"))
+    return resource("vendor", "mpv")

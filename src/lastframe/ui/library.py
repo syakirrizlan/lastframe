@@ -9,10 +9,11 @@ from PySide6.QtWidgets import (
     QSizePolicy, QVBoxLayout, QWidget,
 )
 
+from lastframe import paths
 from lastframe.timecode import clock
 from lastframe.ui.settings import SettingsDialog
 
-ASSETS = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "assets"))
+ASSETS = paths.resource("assets")
 CONTINUE_LIMIT = 5
 STILL = (142, 80)
 STYLE = """
