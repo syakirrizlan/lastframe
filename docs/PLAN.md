@@ -1,6 +1,6 @@
 # Lastframe plan
 
-Status: **Stage 5 built, waiting for the hand test.** Stages 1 to 4 passed on 2026-12-28. All six recommended answers below were accepted on 2026-12-27.
+Status: **All five stages are built and passed their hand tests on 2026-12-28.** All six recommended answers below were accepted on 2026-12-27.
 Source: a private handover document. It wins unless a change below is approved.
 
 ## Target
