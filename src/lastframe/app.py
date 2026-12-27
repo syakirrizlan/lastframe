@@ -7,11 +7,33 @@ import sys
 from PySide6.QtCore import QLockFile
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from lastframe import paths
+from lastframe import paths, vlc_import
 from lastframe.db import Database
+from lastframe.library.service import Service
 from lastframe.player.window import PlayerWindow
+from lastframe.ui.library import ASSETS, LibraryPage
 
-ICON = os.path.join(os.path.dirname(__file__), "..", "..", "assets", "lastframe.ico")
+
+def build_window(db, data_dir, vlc_file=vlc_import.INI, **mpv_options):
+    """The window with its library, connected and scanning."""
+    service = Service(db, data_dir, vlc_file)
+    page = LibraryPage(service)
+    window = PlayerWindow(db, icon=os.path.join(ASSETS, "lastframe.ico"), library=page, **mpv_options)
+    page.play.connect(window.open)
+    page.root_chosen.connect(service.set_root)
+
+    def opened(path):
+        service.playing = path
+
+    def left():
+        service.playing = None
+        page.refresh()
+        service.rescan()
+    window.opened.connect(opened)
+    window.left.connect(left)
+    window.service = service
+    service.start()
+    return window
 
 
 def main():
@@ -30,12 +52,13 @@ def main():
         return 1
     db = Database(os.path.join(args.data, "lastframe.db"))
     db.recover()
-    window = PlayerWindow(db, icon=os.path.abspath(ICON))
+    window = build_window(db, args.data)
     # Windows is shutting down or signing out
     app.commitDataRequest.connect(lambda _: window.save())
     window.show()
     if args.video:
         window.open(paths.normal(args.video))
     code = app.exec()
+    window.service.stop()
     db.close()
     return code

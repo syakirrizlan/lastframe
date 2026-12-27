@@ -1,6 +1,6 @@
 # Lastframe plan
 
-Status: **Stage 1 passed its hand test on 2026-12-28.** Next: choose the library design, then Stage 2. All six recommended answers below were accepted on 2026-12-27.
+Status: **Stage 2 built (option A, the list), waiting for the hand test.** Stage 1 passed on 2026-12-28. All six recommended answers below were accepted on 2026-12-27.
 Source: a private handover document. It wins unless a change below is approved.
 
 ## Target
@@ -89,6 +89,13 @@ Stop after each stage with a short hand-test checklist. Commit locally after eac
 - A video can be mostly empty and still have the right name and size, so **name and size do not prove that two copies are equally good**. Stage 2 must open the complete copy and mark the broken one.
 - HDR is not tested yet: no intact HDR file was available.
 - Fullscreen controls work as a separate borderless window over the video.
+
+## Learned in Stage 2
+
+- One recursive watch on the root shows live changes without locking the folders inside it.
+- Finished is set at 93% and never removes the time. Watching past the first minute of a finished video clears it.
+- Unfinished downloads are found by reading 12 small samples per file. Small gaps can be missed.
+- In tests, `QTest.qWait` holds the Python lock, so background threads stop. Use a `QEventLoop`.
 
 ## Open conflict: the last 30 seconds
 

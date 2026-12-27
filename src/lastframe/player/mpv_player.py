@@ -49,6 +49,9 @@ class Player(QObject):
         self.mpv.loadfile(paths.normal(path), start=f"{start:.3f}")
         self.mpv.pause = False
 
+    def stop(self):
+        self.mpv.command("stop")
+
     def snapshot(self):
         return self.mpv.path, self.mpv.time_pos, self.mpv.duration
 

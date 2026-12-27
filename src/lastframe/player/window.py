@@ -2,10 +2,10 @@
 import os
 import sqlite3
 
-from PySide6.QtCore import QEvent, QPoint, Qt, QTimer
+from PySide6.QtCore import QEvent, QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QFileDialog, QHBoxLayout, QLabel, QMainWindow, QPushButton, QSlider, QStyle, QVBoxLayout, QWidget,
+    QFileDialog, QHBoxLayout, QLabel, QMainWindow, QPushButton, QSlider, QStackedWidget, QStyle, QVBoxLayout, QWidget,
 )
 
 from lastframe.player.mpv_player import Player
@@ -54,7 +54,10 @@ class ClickSlider(QSlider):
 
 
 class PlayerWindow(QMainWindow):
-    def __init__(self, db, icon=None, **mpv_options):
+    opened = Signal(str)     # a video started
+    left = Signal()          # back to the library, position saved
+
+    def __init__(self, db, icon=None, library=None, **mpv_options):
         super().__init__()
         self.setStyleSheet(STYLE)
         self.resize(1100, 700)
@@ -74,7 +77,14 @@ class PlayerWindow(QMainWindow):
         self.layout_.setSpacing(0)
         self.layout_.addWidget(self.video, 1)
         self.layout_.addWidget(self.controls)
-        self.setCentralWidget(body)
+        self.player_page = body
+        self.library = library
+        self.pages = QStackedWidget()
+        self.pages.addWidget(body)
+        if library:
+            self.pages.addWidget(library)
+            self.pages.setCurrentWidget(library)
+        self.setCentralWidget(self.pages)
 
         self.player = Player(int(self.video.winId()), **mpv_options)
         self.recorder = Recorder(db, self.player.snapshot)
@@ -96,6 +106,7 @@ class PlayerWindow(QMainWindow):
         self.idle_ms = 0
         self.mouse_watch = QTimer(self, interval=150, timeout=self._watch_mouse)
 
+        self.shortcuts = []
         for key, action in (
             ("Space", self.player.toggle_pause),
             ("Left", lambda: self.skip(-10)),
@@ -104,16 +115,26 @@ class PlayerWindow(QMainWindow):
             ("Down", lambda: self.volume_bar.setValue(self.volume_bar.value() - 5)),
             ("M", self.toggle_mute),
             ("F", self.toggle_fullscreen),
-            ("Esc", self.leave_fullscreen),
+            ("Esc", self.back),
             ("Ctrl+O", self.choose_file),
         ):
             # Both the window and the floating fullscreen controls can have focus
-            QShortcut(QKeySequence(key), self, action, context=Qt.ShortcutContext.ApplicationShortcut)
+            self.shortcuts.append(
+                QShortcut(QKeySequence(key), self, action, context=Qt.ShortcutContext.ApplicationShortcut))
+        self.pages.currentChanged.connect(self._page_changed)
+        self._page_changed()
+
+    def _page_changed(self):
+        # In the library, keys like Space, M and F belong to the search box
+        for s in self.shortcuts:
+            s.setEnabled(self.pages.currentWidget() is self.player_page)
 
     def _build_controls(self):
         bar = QWidget()
         bar.setWindowFlag(Qt.WindowType.FramelessWindowHint)
         self.open_button = QPushButton("Open", clicked=self.choose_file)
+        self.library_button = QPushButton("Library", clicked=self.show_library)
+        self.library_button.setVisible(False)
         self.play_button = QPushButton("Play", clicked=lambda: self.player.toggle_pause())
         self.restart_button = QPushButton("Start from beginning", clicked=self.start_from_beginning)
         self.full_button = QPushButton("Fullscreen", clicked=self.toggle_fullscreen)
@@ -131,7 +152,7 @@ class PlayerWindow(QMainWindow):
         self.time_label = QLabel("0:00:00 / 0:00:00")
         self.status = QLabel("Open a video to start.")
         buttons = QHBoxLayout()
-        for w in (self.open_button, self.play_button, self.restart_button, self.full_button):
+        for w in (self.library_button, self.open_button, self.play_button, self.restart_button, self.full_button):
             w.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             buttons.addWidget(w)
         buttons.addWidget(self.status, 1)
@@ -156,12 +177,16 @@ class PlayerWindow(QMainWindow):
             start = self.recorder.open(path)
         except (OSError, sqlite3.Error) as error:
             self.status.setText(f"Could not open: {error}")
+            self.pages.setCurrentWidget(self.player_page)
             return
         self.wanted = start
+        self.library_button.setVisible(self.library is not None)
+        self.pages.setCurrentWidget(self.player_page)
         self.setWindowTitle(f"{os.path.basename(path)} - Lastframe")
         self.status.setText(f"Resuming at {clock(start)}" if start else "")
         self.play_button.setText("Pause")
         self.player.open(path, start)
+        self.opened.emit(self.recorder.path)
         QTimer.singleShot(4000, lambda: self._clear_status("Resuming at"))
 
     def save(self):
@@ -169,6 +194,25 @@ class PlayerWindow(QMainWindow):
             return self.recorder.save()
         except sqlite3.Error as error:
             self.status.setText(f"Position NOT saved: {error}")
+
+    def show_library(self):
+        """Stop, save, and go back to the library."""
+        self.leave_fullscreen()
+        try:
+            self.recorder.close()
+        except sqlite3.Error as error:
+            self.status.setText(f"Position NOT saved: {error}")
+            return
+        self.player.stop()
+        self.setWindowTitle("Lastframe")
+        self.pages.setCurrentWidget(self.library)
+        self.left.emit()
+
+    def back(self):
+        if self.isFullScreen():
+            self.leave_fullscreen()
+        elif self.library:
+            self.show_library()
 
     def _clear_status(self, prefix):
         if self.status.text().startswith(prefix):
@@ -257,7 +301,7 @@ class PlayerWindow(QMainWindow):
             return
         self.mouse_watch.stop()
         self.controls.hide()
-        self.controls.setParent(self.centralWidget(), Qt.WindowType.Widget)
+        self.controls.setParent(self.player_page, Qt.WindowType.Widget)
         self.layout_.addWidget(self.controls)
         self.controls.show()
         self.video.unsetCursor()
